@@ -6,7 +6,6 @@ TicketChain is a Web3 application designed to simplify event ticketing through E
 
 The project aims to reduce ticket fraud, prevent unauthorized NFT transfers, limit excessive resale prices, and provide a transparent refund mechanism for cancelled events.
 
-> **Project status:** Planned / under development. The features and architecture described below represent the intended implementation.
 
 ## Features
 
@@ -126,10 +125,6 @@ Planned prerequisites: Foundry, Node.js, npm and a MetaMask wallet. The project 
 
 Detailed installation instructions, environment configuration and deployed contract addresses will be added once the implementation is available.
 
-## Team
-
-Developed by a team of three students as part of the Blockchain Technologies course. Responsibilities are organized around event management and escrow, NFT security and validation, and marketplace and Web3 integration.
-
 ---
 
-Academic project · Ethereum Web3 · Testnet deployment
+Academic project · Ethereum Web3 
