@@ -3,6 +3,7 @@ pragma solidity 0.8.28;
 
 import {Test} from "forge-std/Test.sol";
 import {IERC721Errors} from "@openzeppelin/contracts/interfaces/draft-IERC6093.sol";
+import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
 import {TicketNFT} from "../src/TicketNFT.sol";
 import {ITicketNFT} from "../src/interfaces/ITicketNFT.sol";
 import {MockEventManager} from "./mocks/MockEventManager.sol";
@@ -19,9 +20,14 @@ contract TicketNFTTest is Test {
     string private constant URI = "ipfs://ticket-metadata";
 
     // Test addresses
-    address private buyer = makeAddr("buyer");
-    address private otherUser = makeAddr("otherUser");
+    address private buyer;
+    address private otherUser;
     address private operator = makeAddr("operator");
+    address private validator = makeAddr("validator");
+
+    // Private keys used to sign the check-in requests
+    uint256 private buyerKey;
+    uint256 private otherUserKey;
 
     // The mock plays the role of the EventManager contract
     MockEventManager private eventManager;
@@ -30,6 +36,9 @@ contract TicketNFTTest is Test {
 
     // Runs before each test, so every test starts with a new contract
     function setUp() public {
+        (buyer, buyerKey) = makeAddrAndKey("buyer");
+        (otherUser, otherUserKey) = makeAddrAndKey("otherUser");
+
         eventManager = new MockEventManager();
         ticketNFT = new TicketNFT(address(eventManager));
         marketplace = new MockMarketplace(ticketNFT);
@@ -37,11 +46,46 @@ contract TicketNFTTest is Test {
         // The test contract is the deployer of TicketNFT
         ticketNFT.setMarketplace(address(marketplace));
         eventManager.setResaleAllowed(true);
+        eventManager.setEventActive(true);
+        eventManager.setValidatorAuthorized(true);
     }
 
     // Helper that mints one ticket for the buyer as the EventManager
     function _mintToBuyer() private returns (uint256) {
         return eventManager.mint(ticketNFT, buyer, EVENT_ID, CATEGORY_ID, PRICE, URI);
+    }
+
+    // Helper that creates a correct check-in request
+    function _createRequest(uint256 ticketId) private view returns (ITicketNFT.CheckInRequest memory) {
+        return ITicketNFT.CheckInRequest({
+            ticketId: ticketId,
+            eventId: EVENT_ID,
+            nonce: ticketNFT.getNonce(ticketId),
+            deadline: block.timestamp + 5 minutes,
+            validator: validator
+        });
+    }
+
+    // Helper that signs a request with a private key
+    function _signRequest(ITicketNFT.CheckInRequest memory request, uint256 privateKey)
+        private
+        view
+        returns (bytes memory)
+    {
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(privateKey, ticketNFT.hashCheckInRequest(request));
+        return abi.encodePacked(r, s, v);
+    }
+
+    // Helper that sends a request as the validator
+    function _sendRequest(ITicketNFT.CheckInRequest memory request, bytes memory signature) private {
+        vm.prank(validator);
+        ticketNFT.validateTicket(request, signature);
+    }
+
+    // Helper that does a complete check-in for a ticket of the buyer
+    function _checkInBuyer(uint256 ticketId) private {
+        ITicketNFT.CheckInRequest memory request = _createRequest(ticketId);
+        _sendRequest(request, _signRequest(request, buyerKey));
     }
 
     function test_NameAndSymbolAreCorrect() public view {
@@ -352,5 +396,276 @@ contract TicketNFTTest is Test {
 
         vm.expectRevert(abi.encodeWithSelector(ITicketNFT.TicketDoesNotExist.selector, missingId));
         eventManager.invalidate(ticketNFT, missingId);
+    }
+
+    function test_CheckInMarksTicketAsUsed() public {
+        uint256 ticketId = _mintToBuyer();
+
+        _checkInBuyer(ticketId);
+
+        assertTrue(ticketNFT.getTicket(ticketId).used);
+    }
+
+    function test_CheckInIncreasesNonce() public {
+        uint256 ticketId = _mintToBuyer();
+
+        _checkInBuyer(ticketId);
+
+        assertEq(ticketNFT.getNonce(ticketId), 1);
+    }
+
+    function test_CheckInEmitsTicketValidated() public {
+        uint256 ticketId = _mintToBuyer();
+        ITicketNFT.CheckInRequest memory request = _createRequest(ticketId);
+        bytes memory signature = _signRequest(request, buyerKey);
+
+        vm.expectEmit(true, true, true, true, address(ticketNFT));
+        emit ITicketNFT.TicketValidated(ticketId, validator);
+
+        _sendRequest(request, signature);
+    }
+
+    function test_NewOwnerCanCheckInAfterResale() public {
+        uint256 ticketId = _mintToBuyer();
+        marketplace.sellTicket(buyer, otherUser, ticketId);
+
+        ITicketNFT.CheckInRequest memory request = _createRequest(ticketId);
+        _sendRequest(request, _signRequest(request, otherUserKey));
+
+        assertTrue(ticketNFT.getTicket(ticketId).used);
+    }
+
+    function test_RequestHashFollowsEIP712() public {
+        uint256 ticketId = _mintToBuyer();
+        ITicketNFT.CheckInRequest memory request = _createRequest(ticketId);
+
+        bytes32 domainHash = keccak256(
+            abi.encode(
+                keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)"),
+                keccak256("TicketChain"),
+                keccak256("1"),
+                block.chainid,
+                address(ticketNFT)
+            )
+        );
+        bytes32 requestHash = keccak256(
+            abi.encode(
+                keccak256(
+                    "CheckInRequest(uint256 ticketId,uint256 eventId,uint256 nonce,uint256 deadline,address validator)"
+                ),
+                request.ticketId,
+                request.eventId,
+                request.nonce,
+                request.deadline,
+                request.validator
+            )
+        );
+        // Every EIP-712 message starts with these two bytes
+        bytes32 expectedHash = keccak256(abi.encodePacked(hex"1901", domainHash, requestHash));
+
+        assertEq(ticketNFT.hashCheckInRequest(request), expectedHash);
+    }
+
+    function test_SignatureFromAnotherUserIsRejected() public {
+        uint256 ticketId = _mintToBuyer();
+        ITicketNFT.CheckInRequest memory request = _createRequest(ticketId);
+        bytes memory signature = _signRequest(request, otherUserKey);
+
+        vm.expectRevert(ITicketNFT.InvalidSignature.selector);
+        _sendRequest(request, signature);
+    }
+
+    function test_SignatureWithWrongLengthIsRejected() public {
+        uint256 ticketId = _mintToBuyer();
+        ITicketNFT.CheckInRequest memory request = _createRequest(ticketId);
+        bytes memory shortSignature = hex"1234";
+
+        vm.expectRevert(abi.encodeWithSelector(ECDSA.ECDSAInvalidSignatureLength.selector, 2));
+        _sendRequest(request, shortSignature);
+    }
+
+    function test_SignatureForAnotherTicketIsRejected() public {
+        uint256 firstId = _mintToBuyer();
+        uint256 secondId = _mintToBuyer();
+        bytes memory firstSignature = _signRequest(_createRequest(firstId), buyerKey);
+        ITicketNFT.CheckInRequest memory secondRequest = _createRequest(secondId);
+
+        vm.expectRevert(ITicketNFT.InvalidSignature.selector);
+        _sendRequest(secondRequest, firstSignature);
+    }
+
+    function test_SignatureForAnotherContractIsRejected() public {
+        uint256 ticketId = _mintToBuyer();
+        ITicketNFT.CheckInRequest memory request = _createRequest(ticketId);
+        TicketNFT otherTicketNFT = new TicketNFT(address(eventManager));
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(buyerKey, otherTicketNFT.hashCheckInRequest(request));
+
+        vm.expectRevert(ITicketNFT.InvalidSignature.selector);
+        _sendRequest(request, abi.encodePacked(r, s, v));
+    }
+
+    function test_SignatureForAnotherChainIsRejected() public {
+        uint256 ticketId = _mintToBuyer();
+        ITicketNFT.CheckInRequest memory request = _createRequest(ticketId);
+        bytes memory signature = _signRequest(request, buyerKey);
+        vm.chainId(block.chainid + 1);
+
+        vm.expectRevert(ITicketNFT.InvalidSignature.selector);
+        _sendRequest(request, signature);
+    }
+
+    function test_RequestForAnotherEventIsRejected() public {
+        uint256 ticketId = _mintToBuyer();
+        ITicketNFT.CheckInRequest memory request = _createRequest(ticketId);
+        request.eventId = EVENT_ID + 1;
+        bytes memory signature = _signRequest(request, buyerKey);
+
+        vm.expectRevert(ITicketNFT.WrongEvent.selector);
+        _sendRequest(request, signature);
+    }
+
+    function test_CheckInRevertsForNonexistentId() public {
+        uint256 ticketId = _mintToBuyer();
+        ITicketNFT.CheckInRequest memory request = _createRequest(ticketId);
+        request.ticketId = 999;
+        bytes memory signature = _signRequest(request, buyerKey);
+
+        vm.expectRevert(abi.encodeWithSelector(ITicketNFT.TicketDoesNotExist.selector, 999));
+        _sendRequest(request, signature);
+    }
+
+    function test_RequestIsAcceptedAtDeadline() public {
+        uint256 ticketId = _mintToBuyer();
+        ITicketNFT.CheckInRequest memory request = _createRequest(ticketId);
+        bytes memory signature = _signRequest(request, buyerKey);
+
+        vm.warp(request.deadline);
+        _sendRequest(request, signature);
+
+        assertTrue(ticketNFT.getTicket(ticketId).used);
+    }
+
+    function test_RequestIsRejectedAfterDeadline() public {
+        uint256 ticketId = _mintToBuyer();
+        ITicketNFT.CheckInRequest memory request = _createRequest(ticketId);
+        bytes memory signature = _signRequest(request, buyerKey);
+        vm.warp(request.deadline + 1);
+
+        vm.expectRevert(ITicketNFT.RequestExpired.selector);
+        _sendRequest(request, signature);
+    }
+
+    function test_AnotherValidatorCannotUseRequest() public {
+        uint256 ticketId = _mintToBuyer();
+        ITicketNFT.CheckInRequest memory request = _createRequest(ticketId);
+        bytes memory signature = _signRequest(request, buyerKey);
+
+        // The mock authorizes every address, so this validator is authorized too
+        address otherValidator = makeAddr("otherValidator");
+
+        vm.expectRevert(ITicketNFT.WrongValidator.selector);
+        vm.prank(otherValidator);
+        ticketNFT.validateTicket(request, signature);
+    }
+
+    function test_RevokedValidatorIsRejected() public {
+        uint256 ticketId = _mintToBuyer();
+        ITicketNFT.CheckInRequest memory request = _createRequest(ticketId);
+        bytes memory signature = _signRequest(request, buyerKey);
+        eventManager.setValidatorAuthorized(false);
+
+        vm.expectRevert(abi.encodeWithSelector(ITicketNFT.CallerIsNotValidator.selector, validator));
+        _sendRequest(request, signature);
+    }
+
+    function test_CheckInIsRejectedWhenEventIsNotActive() public {
+        uint256 ticketId = _mintToBuyer();
+        ITicketNFT.CheckInRequest memory request = _createRequest(ticketId);
+        bytes memory signature = _signRequest(request, buyerKey);
+        eventManager.setEventActive(false);
+
+        vm.expectRevert(abi.encodeWithSelector(ITicketNFT.EventNotActive.selector, EVENT_ID));
+        _sendRequest(request, signature);
+    }
+
+    function test_SameQRCodeCannotBeUsedTwice() public {
+        uint256 ticketId = _mintToBuyer();
+        ITicketNFT.CheckInRequest memory request = _createRequest(ticketId);
+        bytes memory signature = _signRequest(request, buyerKey);
+        _sendRequest(request, signature);
+
+        vm.expectRevert(abi.encodeWithSelector(ITicketNFT.TicketAlreadyUsed.selector, ticketId));
+        _sendRequest(request, signature);
+    }
+
+    function test_UsedTicketIsRejectedWithNewSignature() public {
+        uint256 ticketId = _mintToBuyer();
+        _checkInBuyer(ticketId);
+
+        // The new request has the current nonce
+        ITicketNFT.CheckInRequest memory newRequest = _createRequest(ticketId);
+        bytes memory newSignature = _signRequest(newRequest, buyerKey);
+
+        vm.expectRevert(abi.encodeWithSelector(ITicketNFT.TicketAlreadyUsed.selector, ticketId));
+        _sendRequest(newRequest, newSignature);
+    }
+
+    function test_OldSignatureIsRejectedAfterResale() public {
+        uint256 ticketId = _mintToBuyer();
+        ITicketNFT.CheckInRequest memory request = _createRequest(ticketId);
+        bytes memory signature = _signRequest(request, buyerKey);
+        marketplace.sellTicket(buyer, otherUser, ticketId);
+
+        vm.expectRevert(ITicketNFT.WrongNonce.selector);
+        _sendRequest(request, signature);
+    }
+
+    function test_PreviousOwnerCannotSignAfterResale() public {
+        uint256 ticketId = _mintToBuyer();
+        marketplace.sellTicket(buyer, otherUser, ticketId);
+
+        // The nonce is correct, but the buyer is no longer the owner
+        ITicketNFT.CheckInRequest memory request = _createRequest(ticketId);
+        bytes memory signature = _signRequest(request, buyerKey);
+
+        vm.expectRevert(ITicketNFT.InvalidSignature.selector);
+        _sendRequest(request, signature);
+    }
+
+    function test_OldSignatureIsRejectedAfterTicketReturns() public {
+        uint256 ticketId = _mintToBuyer();
+        ITicketNFT.CheckInRequest memory request = _createRequest(ticketId);
+        bytes memory signature = _signRequest(request, buyerKey);
+        marketplace.sellTicket(buyer, otherUser, ticketId);
+        marketplace.sellTicket(otherUser, buyer, ticketId);
+
+        vm.expectRevert(ITicketNFT.WrongNonce.selector);
+        _sendRequest(request, signature);
+    }
+
+    function test_UsedTicketCannotBeSold() public {
+        uint256 ticketId = _mintToBuyer();
+        _checkInBuyer(ticketId);
+
+        vm.expectRevert(abi.encodeWithSelector(ITicketNFT.TicketAlreadyUsed.selector, ticketId));
+        marketplace.sellTicket(buyer, otherUser, ticketId);
+    }
+
+    function test_UsedTicketCannotBeInvalidated() public {
+        uint256 ticketId = _mintToBuyer();
+        _checkInBuyer(ticketId);
+
+        vm.expectRevert(abi.encodeWithSelector(ITicketNFT.TicketAlreadyUsed.selector, ticketId));
+        eventManager.invalidate(ticketNFT, ticketId);
+    }
+
+    function test_InvalidatedTicketCannotCheckIn() public {
+        uint256 ticketId = _mintToBuyer();
+        eventManager.invalidate(ticketNFT, ticketId);
+        ITicketNFT.CheckInRequest memory request = _createRequest(ticketId);
+        bytes memory signature = _signRequest(request, buyerKey);
+
+        vm.expectRevert(abi.encodeWithSelector(ITicketNFT.TicketAlreadyInvalidated.selector, ticketId));
+        _sendRequest(request, signature);
     }
 }
