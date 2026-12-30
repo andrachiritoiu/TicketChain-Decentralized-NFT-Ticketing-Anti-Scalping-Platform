@@ -11,6 +11,12 @@ contract TicketNFT is ERC721URIStorage, ITicketNFT {
     // The only address that can mint tickets
     IEventManager public immutable eventManager;
 
+    // The only address that can move tickets after minting
+    address public marketplace;
+
+    // The only address that can set the marketplace
+    address private immutable _deployer;
+
     uint256 private _nextTicketId = 1;
 
     mapping(uint256 ticketId => TicketData ticket) private _tickets;
@@ -26,11 +32,37 @@ contract TicketNFT is ERC721URIStorage, ITicketNFT {
         _;
     }
 
+    // Allows only the marketplace to call the function
+    modifier onlyMarketplace() {
+        if (msg.sender != marketplace) {
+            revert CallerIsNotMarketplace(msg.sender);
+        }
+        _;
+    }
+
     constructor(address eventManagerAddress) ERC721("TicketChain", "TICKET") {
         if (eventManagerAddress == address(0)) {
             revert ZeroEventManagerAddress();
         }
         eventManager = IEventManager(eventManagerAddress);
+        _deployer = msg.sender;
+    }
+
+    // Saves the marketplace address, which can never be changed after that
+    function setMarketplace(address marketplaceAddress) external {
+        if (msg.sender != _deployer) {
+            revert CallerIsNotDeployer(msg.sender);
+        }
+        if (marketplace != address(0)) {
+            revert MarketplaceAlreadySet();
+        }
+        // A normal wallet address has no code
+        if (marketplaceAddress.code.length == 0) {
+            revert AddressIsNotContract(marketplaceAddress);
+        }
+
+        marketplace = marketplaceAddress;
+        emit MarketplaceSet(marketplaceAddress);
     }
 
     // Creates a new ticket and gives it to the buyer
@@ -56,6 +88,23 @@ contract TicketNFT is ERC721URIStorage, ITicketNFT {
         _safeMint(to, ticketId);
     }
 
+    // Moves a sold ticket from the seller to the buyer
+    function marketplaceTransfer(address from, address to, uint256 ticketId) external onlyMarketplace {
+        // _transfer checks the current owner and the zero address
+        _transfer(from, to, ticketId);
+    }
+
+    // Cancels a ticket, but the owner keeps the NFT
+    function invalidateTicket(uint256 ticketId) external onlyEventManager {
+        _requireTicketExists(ticketId);
+        _requireTicketIsUsable(ticketId);
+
+        _tickets[ticketId].invalidated = true;
+        _nonces[ticketId] = _nonces[ticketId] + 1;
+
+        emit TicketInvalidated(ticketId);
+    }
+
     // Returns the data of a ticket
     function getTicket(uint256 ticketId) external view returns (TicketData memory) {
         _requireTicketExists(ticketId);
@@ -74,12 +123,35 @@ contract TicketNFT is ERC721URIStorage, ITicketNFT {
         }
     }
 
+    function _requireTicketIsUsable(uint256 ticketId) private view {
+        if (_tickets[ticketId].used) {
+            revert TicketAlreadyUsed(ticketId);
+        }
+        if (_tickets[ticketId].invalidated) {
+            revert TicketAlreadyInvalidated(ticketId);
+        }
+    }
+
+    function _requireResaleIsAllowed(uint256 ticketId) private view {
+        uint256 eventId = _tickets[ticketId].eventId;
+        if (!eventManager.isResaleAllowed(eventId)) {
+            revert ResaleNotAllowed(eventId);
+        }
+    }
+
     // OpenZeppelin calls this function for every mint, transfer and burn
     function _update(address to, uint256 tokenId, address auth) internal override returns (address) {
         // A new ticket has no owner yet, so an existing owner means this is not a mint
         address currentOwner = _ownerOf(tokenId);
         if (currentOwner != address(0)) {
-            revert TransferNotAllowed();
+            if (msg.sender != marketplace) {
+                revert TransferNotAllowed();
+            }
+            _requireTicketIsUsable(tokenId);
+            _requireResaleIsAllowed(tokenId);
+
+            // A new nonce cancels the signatures of the previous owner
+            _nonces[tokenId] = _nonces[tokenId] + 1;
         }
 
         return super._update(to, tokenId, auth);
