@@ -1,0 +1,11 @@
+{
+  "name": "Aurora Test Festival - General Admission",
+  "description": "Test ticket for a fictional event, used for the TicketChain demo.",
+  "image": "ipfs://bafkreig3lltnclsq6uilefruqc6626ap3kecpwle42hsrojbadlpds6vpi",
+  "attributes": [
+    { "trait_type": "Event", "value": "Aurora Test Festival" },
+    { "trait_type": "Category", "value": "General Admission" },
+    { "trait_type": "Location", "value": "Example Arena, Sample City" },
+    { "trait_type": "Date", "value": "2027-06-15" }
+  ]
+}
