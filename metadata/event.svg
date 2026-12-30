@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600" viewBox="0 0 600 600">
+  <rect width="600" height="600" fill="#1e1b4b"/>
+  <rect x="50" y="150" width="500" height="300" rx="24" fill="#fafafa"/>
+  <rect x="50" y="225" width="500" height="6" fill="#6d28d9"/>
+  <g font-family="Arial, sans-serif" text-anchor="middle">
+    <text x="300" y="203" font-size="32" font-weight="bold" fill="#6d28d9">TicketChain</text>
+    <text x="300" y="305" font-size="36" font-weight="bold" fill="#1e1b4b">Aurora Test Festival</text>
+    <text x="300" y="360" font-size="28" fill="#1e1b4b">General Admission</text>
+    <text x="300" y="410" font-size="20" fill="#52525b">Test image, not a real ticket</text>
+  </g>
+</svg>
