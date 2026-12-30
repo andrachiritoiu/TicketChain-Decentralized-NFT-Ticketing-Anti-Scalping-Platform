@@ -4,6 +4,8 @@ pragma solidity 0.8.28;
 import {Test} from "forge-std/Test.sol";
 import {IERC721Errors} from "@openzeppelin/contracts/interfaces/draft-IERC6093.sol";
 import {TicketNFT} from "../src/TicketNFT.sol";
+import {ITicketNFT} from "../src/interfaces/ITicketNFT.sol";
+import {MockEventManager} from "./mocks/MockEventManager.sol";
 
 // An empty contract that does not implement onERC721Received
 // It is used to check that tickets cannot be sent to such contracts
@@ -13,24 +15,25 @@ contract TicketNFTTest is Test {
     uint256 private constant EVENT_ID = 7;
     uint256 private constant CATEGORY_ID = 2;
     uint256 private constant PRICE = 0.05 ether;
+    string private constant URI = "ipfs://ticket-metadata";
 
     // Test addresses
-    // A simple address plays the role of the EventManager contract
-    address private eventManager = makeAddr("eventManager");
     address private buyer = makeAddr("buyer");
     address private otherUser = makeAddr("otherUser");
 
+    // The mock plays the role of the EventManager contract
+    MockEventManager private eventManager;
     TicketNFT private ticketNFT;
 
     // Runs before each test, so every test starts with a new contract
     function setUp() public {
-        ticketNFT = new TicketNFT(eventManager);
+        eventManager = new MockEventManager();
+        ticketNFT = new TicketNFT(address(eventManager));
     }
 
     // Helper that mints one ticket for the buyer as the EventManager
     function _mintToBuyer() private returns (uint256) {
-        vm.prank(eventManager);
-        return ticketNFT.mintTicket(buyer, EVENT_ID, CATEGORY_ID, PRICE);
+        return eventManager.mint(ticketNFT, buyer, EVENT_ID, CATEGORY_ID, PRICE, URI);
     }
 
     function test_NameAndSymbolAreCorrect() public view {
@@ -39,7 +42,7 @@ contract TicketNFTTest is Test {
     }
 
     function test_ConstructorRejectsZeroAddress() public {
-        vm.expectRevert(TicketNFT.ZeroEventManagerAddress.selector);
+        vm.expectRevert(ITicketNFT.ZeroEventManagerAddress.selector);
         new TicketNFT(address(0));
     }
 
@@ -52,9 +55,9 @@ contract TicketNFTTest is Test {
     }
 
     function test_BuyerCannotMintDirectly() public {
-        vm.expectRevert(abi.encodeWithSelector(TicketNFT.CallerIsNotEventManager.selector, buyer));
+        vm.expectRevert(abi.encodeWithSelector(ITicketNFT.CallerIsNotEventManager.selector, buyer));
         vm.prank(buyer);
-        ticketNFT.mintTicket(buyer, EVENT_ID, CATEGORY_ID, PRICE);
+        ticketNFT.mintTicket(buyer, EVENT_ID, CATEGORY_ID, PRICE, URI);
     }
 
     function test_OwnerAndBalanceAreCorrectAfterMint() public {
@@ -66,7 +69,7 @@ contract TicketNFTTest is Test {
 
     function test_MintEmitsTicketMinted() public {
         vm.expectEmit(true, true, true, true, address(ticketNFT));
-        emit TicketNFT.TicketMinted(1, EVENT_ID, buyer);
+        emit ITicketNFT.TicketMinted(1, EVENT_ID, buyer);
 
         _mintToBuyer();
     }
@@ -74,7 +77,7 @@ contract TicketNFTTest is Test {
     function test_GetTicketReturnsSavedData() public {
         uint256 ticketId = _mintToBuyer();
 
-        TicketNFT.Ticket memory ticket = ticketNFT.getTicket(ticketId);
+        ITicketNFT.TicketData memory ticket = ticketNFT.getTicket(ticketId);
 
         assertEq(ticket.eventId, EVENT_ID);
         assertEq(ticket.categoryId, CATEGORY_ID);
@@ -84,14 +87,14 @@ contract TicketNFTTest is Test {
     function test_GetTicketRevertsForNonexistentId() public {
         uint256 missingId = 999;
 
-        vm.expectRevert(abi.encodeWithSelector(TicketNFT.TicketDoesNotExist.selector, missingId));
+        vm.expectRevert(abi.encodeWithSelector(ITicketNFT.TicketDoesNotExist.selector, missingId));
         ticketNFT.getTicket(missingId);
     }
 
     function test_OwnerCannotTransferTicket() public {
         uint256 ticketId = _mintToBuyer();
 
-        vm.expectRevert(TicketNFT.TransferNotAllowed.selector);
+        vm.expectRevert(ITicketNFT.TransferNotAllowed.selector);
         vm.prank(buyer);
         ticketNFT.transferFrom(buyer, otherUser, ticketId);
 
@@ -103,7 +106,44 @@ contract TicketNFTTest is Test {
         address receiver = address(new ContractWithoutReceiver());
 
         vm.expectRevert(abi.encodeWithSelector(IERC721Errors.ERC721InvalidReceiver.selector, receiver));
-        vm.prank(eventManager);
-        ticketNFT.mintTicket(receiver, EVENT_ID, CATEGORY_ID, PRICE);
+        eventManager.mint(ticketNFT, receiver, EVENT_ID, CATEGORY_ID, PRICE, URI);
+    }
+
+    function test_NewTicketIsNotUsed() public {
+        uint256 ticketId = _mintToBuyer();
+
+        assertFalse(ticketNFT.getTicket(ticketId).used);
+    }
+
+    function test_NewTicketIsNotInvalidated() public {
+        uint256 ticketId = _mintToBuyer();
+
+        assertFalse(ticketNFT.getTicket(ticketId).invalidated);
+    }
+
+    function test_NonceStartsAtZero() public {
+        uint256 ticketId = _mintToBuyer();
+
+        assertEq(ticketNFT.getNonce(ticketId), 0);
+    }
+
+    function test_TokenURIIsCorrect() public {
+        uint256 ticketId = _mintToBuyer();
+
+        assertEq(ticketNFT.tokenURI(ticketId), URI);
+    }
+
+    function test_TokenURIRevertsForNonexistentId() public {
+        uint256 missingId = 999;
+
+        vm.expectRevert(abi.encodeWithSelector(IERC721Errors.ERC721NonexistentToken.selector, missingId));
+        ticketNFT.tokenURI(missingId);
+    }
+
+    function test_GetNonceRevertsForNonexistentId() public {
+        uint256 missingId = 999;
+
+        vm.expectRevert(abi.encodeWithSelector(ITicketNFT.TicketDoesNotExist.selector, missingId));
+        ticketNFT.getNonce(missingId);
     }
 }
