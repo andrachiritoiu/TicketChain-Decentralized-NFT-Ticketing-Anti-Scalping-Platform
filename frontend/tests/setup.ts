@@ -7,4 +7,7 @@ window.scrollTo = vi.fn()
 
 afterEach(() => {
   cleanup()
+  vi.unstubAllGlobals()
+  localStorage.clear()
+  delete window.ethereum
 })

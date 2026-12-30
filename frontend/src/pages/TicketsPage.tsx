@@ -1,11 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useCallback } from 'react'
 import { Link } from 'react-router'
 import { ConnectPrompt } from '../components/ConnectPrompt'
 import { EmptyTickets } from '../components/EmptyTickets'
 import { EntryQrButton } from '../components/EntryQrButton'
+import { ErrorPanel } from '../components/ErrorPanel'
 import { LargeTicket } from '../components/LargeTicket'
+import { LoadingPanel } from '../components/LoadingPanel'
 import { PageTitle } from '../components/PageTitle'
 import { TicketCard } from '../components/TicketCard'
+import { useLoadedData } from '../hooks/useLoadedData'
 import { useNow } from '../hooks/useNow'
 import { getTickets } from '../services/ticketService'
 import type { Ticket } from '../types'
@@ -13,22 +16,29 @@ import { getTicketSection, getTicketState } from '../utils/ticketStatus'
 import { useWallet } from '../wallet/WalletContext'
 
 export function TicketsPage() {
-  const { wallet, isLoading } = useWallet()
+  const { wallet } = useWallet()
 
-  if (isLoading) return null
   if (!wallet) return <ConnectPrompt />
   return <TicketList owner={wallet.address} />
 }
 
 function TicketList({ owner }: { owner: string }) {
   const now = useNow()
-  const [tickets, setTickets] = useState<Ticket[]>()
+  const loadTickets = useCallback(() => getTickets(owner), [owner])
+  const { data: tickets, errorMessage, retry } = useLoadedData(loadTickets)
 
-  useEffect(() => {
-    getTickets(owner).then(setTickets)
-  }, [owner])
-
-  if (!tickets) return null
+  if (!tickets) {
+    return (
+      <div className="page-sections page-width flex flex-col gap-8 pt-8 pb-10">
+        <PageTitle title="My tickets" shape="burst" shapeColor="text-ticket-blue" />
+        {errorMessage ? (
+          <ErrorPanel title="We could not load your tickets" message={errorMessage} onRetry={retry} />
+        ) : (
+          <LoadingPanel text="Loading your tickets…" />
+        )}
+      </div>
+    )
+  }
 
   // The next event is first, and the last event is first in Past
   const byStart = tickets.toSorted((a, b) => a.startsAt.getTime() - b.startsAt.getTime())

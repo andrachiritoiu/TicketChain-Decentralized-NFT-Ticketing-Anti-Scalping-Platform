@@ -8,12 +8,14 @@
     "typecheck": "tsc -b",
     "test": "vitest run",
     "build": "tsc -b && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "copy-abi": "node scripts/copy-abi.mjs"
   },
   "dependencies": {
     "@fontsource/plus-jakarta-sans": "^6.0.2",
     "@fontsource/unbounded": "^6.0.2",
     "@tailwindcss/vite": "^4.3.5",
+    "ethers": "^6.18.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router": "^8.5.5",

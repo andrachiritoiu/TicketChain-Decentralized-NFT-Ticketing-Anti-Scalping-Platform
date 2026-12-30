@@ -32,7 +32,7 @@ export function TicketCard({ ticket, now }: { ticket: Ticket; now: Date }) {
         className={`ticket-piece ticket-seam relative flex flex-col justify-center gap-3 rounded-[26px] px-[22px] py-4 lg:w-[300px] lg:shrink-0 ${background}`}
       >
         <div className="flex items-center justify-between gap-2">
-          <span className="title-font text-xl">#{ticket.id}</span>
+          <span className="title-font text-xl">#{ticket.id.toString()}</span>
           <Pill filled>{STATE_LABELS[getTicketState(ticket, now)]}</Pill>
         </div>
         <div className="flex items-baseline justify-between gap-2 border-t-2 border-dashed border-night/45 pt-3.5">

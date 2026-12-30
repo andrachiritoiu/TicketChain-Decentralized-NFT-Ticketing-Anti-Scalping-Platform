@@ -1,8 +1,9 @@
 import { useState } from 'react'
+import { network } from '../config'
 import type { Wallet } from '../types'
+import { formatBalance } from '../utils/format'
 import { useWallet } from '../wallet/WalletContext'
 import { GlassButton } from './GlassButton'
-import { PhotoCredits } from './PhotoCredits'
 
 interface WalletMenuProps {
   wallet: Wallet
@@ -31,17 +32,19 @@ export function WalletMenu({ wallet, onDisconnect }: WalletMenuProps) {
     >
       <p className="flex justify-between">
         <span className="text-mist">Network</span>
-        <strong>{wallet.network}</strong>
+        <strong>{network.name}</strong>
       </p>
       <p className="flex justify-between">
         <span className="text-mist">Balance</span>
-        <strong>{wallet.balance}</strong>
+        <strong>{formatBalance(wallet.balance)}</strong>
       </p>
       <GlassButton onClick={copyAddress}>{isCopied ? 'Copied' : 'Copy address'}</GlassButton>
       <button type="button" onClick={handleDisconnect} className="lift min-h-11 rounded-full font-semibold">
         Disconnect
       </button>
-      <PhotoCredits />
+      <p className="border-t border-mist/20 pt-2.5 text-sm text-mist">
+        Disconnect only makes this app forget your address. To remove the permission, open MetaMask.
+      </p>
     </div>
   )
 }

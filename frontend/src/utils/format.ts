@@ -1,3 +1,5 @@
+import { formatEther } from 'ethers'
+
 const MINUTE = 60_000
 
 function plural(count: number, unit: string): string {
@@ -46,6 +48,18 @@ export function formatDuration(from: Date, to: Date): string {
   const hours = Math.floor(minutes / 60)
   const rest = minutes % 60
   return rest === 0 ? `${hours}h` : `${hours}h ${rest}m`
+}
+
+// Example: 0.05 ETH
+export function formatEth(wei: bigint): string {
+  return `${formatEther(wei).replace(/\.0$/, '')} ETH`
+}
+
+// Example: 1.2432 ETH, a balance has too many decimals to show them all
+export function formatBalance(wei: bigint | undefined): string {
+  if (wei === undefined) return 'Not available'
+  const [whole, decimals] = formatEther(wei).split('.')
+  return `${whole}.${decimals.slice(0, 4)}`.replace(/\.0$/, '') + ' ETH'
 }
 
 // Example: 0x71C4…9A3e

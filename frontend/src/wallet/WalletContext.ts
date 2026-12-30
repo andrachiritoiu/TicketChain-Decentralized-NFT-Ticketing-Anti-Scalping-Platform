@@ -1,12 +1,11 @@
 import { createContext, useContext } from 'react'
-import type { Wallet } from '../types'
+import type { WalletState } from '../types'
 
-interface WalletContextValue {
-  wallet: Wallet | null
-  // True until we know if a wallet is connected
-  isLoading: boolean
+interface WalletContextValue extends WalletState {
   connect: () => Promise<void>
+  // Also cancels a connection that waits for an answer
   disconnect: () => void
+  switchToAppNetwork: () => Promise<void>
 }
 
 export const WalletContext = createContext<WalletContextValue | null>(null)

@@ -1,26 +1,63 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import { connectWallet, getConnectedWallet } from '../services/walletService'
-import type { Wallet } from '../types'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  forgetWallet,
+  onWalletChange,
+  readWallet,
+  requestConnection,
+  switchNetwork,
+} from '../services/walletService'
+import type { WalletState } from '../types'
+import { getErrorMessage, isRejectedByUser } from '../utils/errors'
 import { WalletContext } from './WalletContext'
 
 export function WalletProvider({ children }: { children: ReactNode }) {
-  const [wallet, setWallet] = useState<Wallet | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
+  const [state, setState] = useState<WalletState>({ status: 'loading' })
+  // Counts the actions, so the answer of an older action is ignored
+  const lastAction = useRef(0)
 
-  useEffect(() => {
-    getConnectedWallet().then((connectedWallet) => {
-      setWallet(connectedWallet)
-      setIsLoading(false)
-    })
+  const refresh = useCallback(async () => {
+    const action = ++lastAction.current
+    let newState: WalletState
+    try {
+      newState = await readWallet()
+    } catch (error) {
+      newState = { status: 'notConnected', errorMessage: getErrorMessage(error) }
+    }
+    if (action === lastAction.current) setState(newState)
   }, [])
 
+  useEffect(() => {
+    refresh()
+    return onWalletChange(refresh)
+  }, [refresh])
+
   async function connect() {
-    setWallet(await connectWallet())
+    const action = ++lastAction.current
+    setState({ status: 'connecting' })
+    try {
+      await requestConnection()
+      if (action === lastAction.current) await refresh()
+    } catch (error) {
+      if (action !== lastAction.current) return
+      if (isRejectedByUser(error)) setState({ status: 'rejected' })
+      else setState({ status: 'notConnected', errorMessage: getErrorMessage(error) })
+    }
   }
 
   function disconnect() {
-    setWallet(null)
+    lastAction.current++
+    forgetWallet()
+    setState({ status: 'notConnected' })
   }
 
-  return <WalletContext value={{ wallet, isLoading, connect, disconnect }}>{children}</WalletContext>
+  async function switchToAppNetwork() {
+    try {
+      await switchNetwork()
+      await refresh()
+    } catch (error) {
+      setState({ status: 'wrongNetwork', errorMessage: getErrorMessage(error) })
+    }
+  }
+
+  return <WalletContext value={{ ...state, connect, disconnect, switchToAppNetwork }}>{children}</WalletContext>
 }

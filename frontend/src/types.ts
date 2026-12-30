@@ -1,14 +1,34 @@
 export type TicketColor = 'blue' | 'lilac' | 'green' | 'yellow' | 'peach'
 
 export interface HistoryEntry {
+  id: string
   date: Date
   text: string
 }
 
+// The public file of a ticket, usually kept on IPFS
+export interface TicketMetadata {
+  name: string
+  description?: string
+  image?: string
+  category?: string
+}
+
+// What we know about an event, it will come from EventManager
+export interface EventDetails {
+  name: string
+  venue: string
+  photo?: string
+  color: TicketColor
+  startsAt: Date
+  endsAt: Date
+}
+
+// All prices are in wei
 export interface Ticket {
-  id: number
+  id: bigint
   owner: string
-  eventId: number
+  eventId: bigint
   eventName: string
   category: string
   venue: string
@@ -16,19 +36,38 @@ export interface Ticket {
   color: TicketColor
   startsAt: Date
   endsAt: Date
-  originalPrice: string
-  nonce: number
-  // Set only when the ticket is for sale on the marketplace
-  listingPrice?: string
+  originalPrice: bigint
+  nonce: bigint
+  used: boolean
+  invalidated: boolean
+  // The answer of EventManager, true while the check-in is open
+  isEventActive: boolean
+  // TODO: read it from the marketplace contract when it is ready
+  listingPrice?: bigint
   // Set only after the check-in
   checkedInAt?: Date
-  // True when the event was cancelled and the money was returned
-  refunded: boolean
-  history: HistoryEntry[]
+  // Missing when the file could not be loaded or is not correct
+  metadata?: TicketMetadata
 }
 
 export interface Wallet {
   address: string
-  balance: string
-  network: string
+  // In wei, missing when the network does not answer
+  balance?: bigint
+}
+
+export type WalletStatus =
+  | 'loading'
+  | 'notInstalled'
+  | 'notConnected'
+  | 'connecting'
+  | 'rejected'
+  | 'wrongNetwork'
+  | 'connected'
+
+export interface WalletState {
+  status: WalletStatus
+  // Set only when the status is "connected"
+  wallet?: Wallet
+  errorMessage?: string
 }

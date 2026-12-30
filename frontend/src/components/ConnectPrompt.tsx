@@ -1,19 +1,22 @@
-import { useWallet } from '../wallet/WalletContext'
+import { useWalletStep } from '../wallet/useWalletStep'
 import { TornButton } from './TornButton'
 
-// Shown instead of the tickets when no wallet is connected
+// Shown instead of the tickets until the wallet is ready
 export function ConnectPrompt() {
-  const { connect } = useWallet()
+  const step = useWalletStep()
+  if (!step) return null
 
   return (
     <div className="page-sections page-width py-[72px]">
       <title>Connect your wallet | TicketChain</title>
       <div className="flex max-w-[640px] flex-col items-start gap-[18px]">
-        <h1 className="text-[46px] leading-[1.05]">Connect your wallet to see your tickets</h1>
-        <p className="max-w-[42ch] text-[17px]">
-          Your tickets are kept in your own wallet. Connecting only shows us your address.
-        </p>
-        <TornButton onClick={connect}>Connect MetaMask</TornButton>
+        <div role="status" className="flex flex-col gap-[18px]">
+          <h1 className="text-[46px] leading-[1.05]">{step.title}</h1>
+          <p className="max-w-[42ch] text-[17px]">{step.text}</p>
+        </div>
+        <TornButton to={step.action.to} onClick={step.action.onClick}>
+          {step.action.label}
+        </TornButton>
       </div>
     </div>
   )
