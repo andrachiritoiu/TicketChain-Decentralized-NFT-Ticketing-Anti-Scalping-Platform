@@ -46,4 +46,8 @@ contract MockEventManager is IEventManager {
     ) external returns (uint256) {
         return ticketNFT.mintTicket(to, eventId, categoryId, originalPrice, uri);
     }
+
+    function invalidate(ITicketNFT ticketNFT, uint256 ticketId) external {
+        ticketNFT.invalidateTicket(ticketId);
+    }
 }
