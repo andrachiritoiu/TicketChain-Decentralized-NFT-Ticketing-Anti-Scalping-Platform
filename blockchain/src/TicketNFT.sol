@@ -3,11 +3,17 @@ pragma solidity 0.8.28;
 
 import {ERC721} from "@openzeppelin/contracts/token/ERC721/ERC721.sol";
 import {ERC721URIStorage} from "@openzeppelin/contracts/token/ERC721/extensions/ERC721URIStorage.sol";
+import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
+import {EIP712} from "@openzeppelin/contracts/utils/cryptography/EIP712.sol";
 import {IEventManager} from "./interfaces/IEventManager.sol";
 import {ITicketNFT} from "./interfaces/ITicketNFT.sol";
 
 // Each event ticket is a unique ERC-721 token
-contract TicketNFT is ERC721URIStorage, ITicketNFT {
+contract TicketNFT is ERC721URIStorage, EIP712, ITicketNFT {
+    // Describes the fields of the signed message
+    bytes32 private constant CHECK_IN_TYPEHASH =
+        keccak256("CheckInRequest(uint256 ticketId,uint256 eventId,uint256 nonce,uint256 deadline,address validator)");
+
     // The only address that can mint tickets
     IEventManager public immutable eventManager;
 
@@ -21,7 +27,7 @@ contract TicketNFT is ERC721URIStorage, ITicketNFT {
 
     mapping(uint256 ticketId => TicketData ticket) private _tickets;
 
-    // Will be used to stop a check-in signature from being used twice
+    // Used to stop a check-in signature from being used twice
     mapping(uint256 ticketId => uint256 nonce) private _nonces;
 
     // Allows only the EventManager to call the function
@@ -40,7 +46,15 @@ contract TicketNFT is ERC721URIStorage, ITicketNFT {
         _;
     }
 
-    constructor(address eventManagerAddress) ERC721("TicketChain", "TICKET") {
+    // Allows only a validator of this event to call the function
+    modifier onlyAuthorizedValidator(uint256 eventId) {
+        if (!eventManager.isAuthorizedValidator(eventId, msg.sender)) {
+            revert CallerIsNotValidator(msg.sender);
+        }
+        _;
+    }
+
+    constructor(address eventManagerAddress) ERC721("TicketChain", "TICKET") EIP712("TicketChain", "1") {
         if (eventManagerAddress == address(0)) {
             revert ZeroEventManagerAddress();
         }
@@ -105,6 +119,32 @@ contract TicketNFT is ERC721URIStorage, ITicketNFT {
         emit TicketInvalidated(ticketId);
     }
 
+    // Checks in a ticket at the entrance of the event
+    // signature = the request signed by the ticket owner
+    function validateTicket(CheckInRequest calldata request, bytes calldata signature)
+        external
+        onlyAuthorizedValidator(request.eventId)
+    {
+        _requireRequestIsCorrect(request);
+        _requireOwnerSigned(request, signature);
+
+        _tickets[request.ticketId].used = true;
+        _nonces[request.ticketId] = _nonces[request.ticketId] + 1;
+
+        emit TicketValidated(request.ticketId, msg.sender);
+    }
+
+    // Returns the hash that the ticket owner signs
+    function hashCheckInRequest(CheckInRequest calldata request) public view returns (bytes32) {
+        bytes32 structHash = keccak256(
+            abi.encode(
+                CHECK_IN_TYPEHASH, request.ticketId, request.eventId, request.nonce, request.deadline, request.validator
+            )
+        );
+        // Adds the contract name, version, chain ID and contract address
+        return _hashTypedDataV4(structHash);
+    }
+
     // Returns the data of a ticket
     function getTicket(uint256 ticketId) external view returns (TicketData memory) {
         _requireTicketExists(ticketId);
@@ -136,6 +176,35 @@ contract TicketNFT is ERC721URIStorage, ITicketNFT {
         uint256 eventId = _tickets[ticketId].eventId;
         if (!eventManager.isResaleAllowed(eventId)) {
             revert ResaleNotAllowed(eventId);
+        }
+    }
+
+    function _requireRequestIsCorrect(CheckInRequest calldata request) private view {
+        _requireTicketExists(request.ticketId);
+        if (request.validator != msg.sender) {
+            revert WrongValidator();
+        }
+        if (request.eventId != _tickets[request.ticketId].eventId) {
+            revert WrongEvent();
+        }
+        _requireTicketIsUsable(request.ticketId);
+        // EventManager checks the status and the time of the event
+        if (!eventManager.isEventActive(request.eventId)) {
+            revert EventNotActive(request.eventId);
+        }
+        if (block.timestamp > request.deadline) {
+            revert RequestExpired();
+        }
+        if (request.nonce != _nonces[request.ticketId]) {
+            revert WrongNonce();
+        }
+    }
+
+    function _requireOwnerSigned(CheckInRequest calldata request, bytes calldata signature) private view {
+        // recover finds the address that signed the hash
+        address signer = ECDSA.recover(hashCheckInRequest(request), signature);
+        if (signer != _ownerOf(request.ticketId)) {
+            revert InvalidSignature();
         }
     }
 
