@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="1 -4 52 52">
+  <defs>
+    <linearGradient id="blue" x1="0" y1="0" x2=".8" y2="1">
+      <stop offset="0" stop-color="#d3ddff" />
+      <stop offset=".5" stop-color="#a3b5f7" />
+      <stop offset="1" stop-color="#8ea3f2" />
+    </linearGradient>
+    <linearGradient id="coral" x1="0" y1="0" x2=".8" y2="1">
+      <stop offset="0" stop-color="#ffc4b5" />
+      <stop offset=".5" stop-color="#ff7f61" />
+      <stop offset="1" stop-color="#ff9a80" />
+    </linearGradient>
+  </defs>
+  <g transform="rotate(-10 27 22)">
+    <path fill="url(#blue)" d="M9 9h22a4 4 0 0 1 4 4v18a4 4 0 0 1 -4 4h-22a6 6 0 0 1 -6 -6v-14a6 6 0 0 1 6 -6z" />
+    <path fill="url(#coral)" d="M39.5 9h5.5a6 6 0 0 1 6 6v14a6 6 0 0 1 -6 6h-5.5a4 4 0 0 1 -4 -4v-18a4 4 0 0 1 4 -4z" />
+    <!-- The star is a little larger than in the header, so it is visible at 16px -->
+    <path
+      fill="#060a18"
+      transform="translate(19 22) scale(1.25) translate(-19 -22)"
+      d="M19 13L20.7 17.3L24.8 15.1L23.3 19.5L27.9 20.4L23.9 22.9L26.8 26.5L22.2 25.8L22.1 30.5L19 27L15.9 30.5L15.8 25.8L11.2 26.5L14.1 22.9L10.1 20.4L14.7 19.5L13.2 15.1L17.3 17.3z"
+    />
+  </g>
+</svg>
