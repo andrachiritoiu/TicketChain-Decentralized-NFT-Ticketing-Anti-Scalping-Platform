@@ -1,22 +1,30 @@
 import { useState, type FocusEvent, type KeyboardEvent } from 'react'
 import { useWallet } from '../wallet/WalletContext'
+import { useWalletStep } from '../wallet/useWalletStep'
 import { shortAddress } from '../utils/format'
 import { GlassButton } from './GlassButton'
+import { GlassLink } from './GlassLink'
 import { WalletMenu } from './WalletMenu'
 
 export function WalletButton() {
-  const { wallet, isLoading, connect } = useWallet()
+  const { wallet } = useWallet()
+  const step = useWalletStep()
   const [isOpen, setIsOpen] = useState(false)
 
-  if (isLoading) return null
-
-  if (!wallet) {
+  if (step) {
+    const { label, to, onClick } = step.action
+    if (to) return <GlassLink to={to}>{label}</GlassLink>
     return (
-      <GlassButton color="coral" onClick={connect}>
-        Connect MetaMask
-      </GlassButton>
+      <div className="flex items-center gap-3">
+        {step.note && <span className="text-sm text-mist">{step.note}</span>}
+        <GlassButton color="coral" title={step.text} onClick={onClick}>
+          {label}
+        </GlassButton>
+      </div>
     )
   }
+
+  if (!wallet) return null
 
   function closeOnEscape(event: KeyboardEvent) {
     if (event.key === 'Escape') setIsOpen(false)

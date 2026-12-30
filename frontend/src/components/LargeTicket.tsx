@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import type { Ticket } from '../types'
-import { formatLongDate } from '../utils/format'
+import { formatEth, formatLongDate } from '../utils/format'
 import { getTicketFact, getTicketState, STATE_LABELS } from '../utils/ticketStatus'
 import { Doodle, TICKET_SHAPES } from './Doodle'
 import { EventPhoto } from './EventPhoto'
@@ -37,7 +37,7 @@ export function LargeTicket({ ticket, now, children }: LargeTicketProps) {
           <div className="mt-auto leading-[1.6] font-medium">
             <p>Location: {ticket.venue}</p>
             {children && <p>Category: {ticket.category}</p>}
-            {children && <p>Original price: {ticket.originalPrice}</p>}
+            {children && <p>Original price: {formatEth(ticket.originalPrice)}</p>}
           </div>
         </div>
         <EventPhoto photo={ticket.photo} className="hidden w-[330px] shrink rounded-[20px] sm:block" />
@@ -49,7 +49,7 @@ export function LargeTicket({ ticket, now, children }: LargeTicketProps) {
         <div className="flex items-start justify-between">
           <div>
             <p className="text-[15px] font-medium">Ticket</p>
-            <p className="title-font text-[40px] leading-[1.1]">#{ticket.id}</p>
+            <p className="title-font text-[40px] leading-[1.1]">#{ticket.id.toString()}</p>
           </div>
           <Doodle shape={TICKET_SHAPES[ticket.color]} size={54} />
         </div>
@@ -58,7 +58,7 @@ export function LargeTicket({ ticket, now, children }: LargeTicketProps) {
             <p className="text-[15px] font-medium">Category</p>
             <p className="text-lg font-bold">{ticket.category}</p>
             <p className="mt-3 text-[15px] font-medium">Original price</p>
-            <p className="text-lg font-bold">{ticket.originalPrice}</p>
+            <p className="text-lg font-bold wrap-anywhere">{formatEth(ticket.originalPrice)}</p>
           </div>
         )}
         <div className="border-t-2 border-dashed border-night/45 pt-4">

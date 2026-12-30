@@ -41,8 +41,7 @@
     letter-spacing: -0.02em;
   }
 
-  button:enabled,
-  summary {
+  button:enabled {
     cursor: pointer;
   }
 
@@ -213,6 +212,10 @@
 
   .doodle-turning {
     animation: turn 90s linear infinite;
+  }
+
+  .doodle-loading {
+    animation: turn 3s linear infinite;
   }
 
   .lift {
