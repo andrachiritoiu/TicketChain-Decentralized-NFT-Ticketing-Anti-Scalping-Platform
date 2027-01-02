@@ -206,6 +206,127 @@ contract EventManagerTest is Test {
         manager.setValidator(eventId, validator, true);
 
         assertFalse(manager.isAuthorizedValidator(eventId, validator));
+    }
 
+    function testAddAndReadCategory() public {
+        vm.prank(organizer);
+        uint256 eventId = manager.createEvent(200, 300, 1000, "ipfs://concert");
+
+        //verificam ca nu exista categorii pt evenimentul abia creat
+        assertEq(manager.getCategoryCount(eventId), 0);
+
+        // organizatorul adauga o categorie
+        vm.prank(organizer);
+        uint256 categoryId = manager.addTicketCategory(eventId, 0.01 ether, 100);
+
+        // verificam id-ul categoriei
+        assertEq(categoryId, 1);
+
+        //verificam nr actual de categorii 
+        assertEq(manager.getCategoryCount(eventId), 1);
+
+        // citim categoria salvata
+        EventManager.TicketCategory memory category = manager.getCategory(eventId, categoryId);
+        //verificam proprietatile
+        assertEq(category.price, 0.01 ether);
+        assertEq(category.capacity,100);
+        assertEq(category.sold, 0);
+    }
+
+    function testInvalidCapacity() public{
+        vm.prank(organizer);
+        uint256 eventId = manager.createEvent(200, 300, 1000, "ipfs://concert");
+
+        vm.expectRevert(EventManager.InvalidCapacity.selector);
+
+        //se adauga o categorie cu capacitate 0
+        vm.prank(organizer);
+        manager.addTicketCategory(eventId, 0.01 ether, 0);
+        assertEq(manager.getCategoryCount(eventId), 0);
+    }
+
+    function testCategoryNotFound() public{
+        vm.prank(organizer);
+        uint256 eventId = manager.createEvent(200, 300, 1000, "ipfs://concert");
+
+        //categorie cu id =1
+        vm.prank(organizer);
+        manager.addTicketCategory(eventId, 0.01 ether, 100);
+
+        //citire categorie id = 0 
+        vm.expectRevert(abi.encodeWithSelector(EventManager.CategoryNotFound.selector, eventId, 0));
+        manager.getCategory(eventId, 0);
+
+        //citire categorie id = 2
+        vm.expectRevert(abi.encodeWithSelector(EventManager.CategoryNotFound.selector, eventId, 2));
+        manager.getCategory(eventId, 2);
+    }
+
+    function testCategoryForMissingEvent() public{
+        vm.expectRevert(abi.encodeWithSelector(EventManager.EventNotFound.selector,99));
+
+        vm.prank(organizer);
+        manager.addTicketCategory(99, 0.01 ether, 100);
+    }
+
+    function testAnotherOrganizerCannotAddCategory() public{
+        address organizer2 = makeAddr("organizer2");
+        manager.grantRole(role, organizer2);
+
+        vm.prank(organizer);
+        uint256 eventId = manager.createEvent(200, 300, 1000, "ipfs://concert");
+
+        vm.expectRevert(EventManager.NotEventOrganizer.selector);
+        vm.prank(organizer2);
+        manager.addTicketCategory(eventId, 0.01 ether, 100);
+
+        assertEq(manager.getCategoryCount(eventId), 0);
+    }
+
+    function testCannotAddCategoryAfterStart() public {
+        vm.prank(organizer);
+        uint256 eventId = manager.createEvent(200, 300, 1000, "ipfs://concert");
+
+        //avansam timpul pana la inceputul evenimentului
+        vm.warp(200);
+        vm.expectRevert(EventManager.EventAlreadyStarted.selector);
+
+        //organizatorul incearca sa adauge o categoriie
+        vm.prank(organizer);
+        manager.addTicketCategory(eventId, 0.01 ether, 100);
+
+        
+        assertEq(manager.getCategoryCount(eventId), 0);
+    }
+
+    function testIndependentCategoryCounts() public{
+        vm.startPrank(organizer);
+        //primu event
+        uint256 eventId1 = manager.createEvent(200, 300, 1000, "ipfs://concert");
+        //al doilea event
+        uint256 eventId2 = manager.createEvent(200, 300, 1000, "ipfs://concert");
+
+        //2 categ la 1 event
+        uint256 categoryId1 = manager.addTicketCategory(eventId1, 0.01 ether, 100);
+        uint256 categoryId2 = manager.addTicketCategory(eventId1, 0.05 ether, 50);
+        
+        //1 categ la al 2 event
+        uint256 categoryId3 = manager.addTicketCategory(eventId2, 0.02 ether, 200);
+       
+        vm.stopPrank();
+        //verif nr de categorii pt fiecare event
+        assertEq(manager.getCategoryCount(eventId1), 2);
+        assertEq(manager.getCategoryCount(eventId2), 1);
+
+        //verif id-urile categoriilor
+        assertEq(categoryId1, 1);
+        assertEq(categoryId2, 2);
+        assertEq(categoryId3, 1);
+
+
+        //verif preturile categoriilor
+        assertEq(manager.getCategory(eventId1, categoryId1).price, 0.01 ether);
+        assertEq(manager.getCategory(eventId1, categoryId2).price, 0.05 ether);
+        assertEq(manager.getCategory(eventId2, categoryId3).price, 0.02 ether); 
     }
 }

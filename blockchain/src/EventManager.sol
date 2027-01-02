@@ -40,6 +40,9 @@ contract EventManager is AccessControl, IEventManager{
     // event[id] -> adresa wallet ului valitatorului [autorizat/nu]
     mapping(uint256 => mapping(address => bool)) private authorizedValidators;
 
+    // cate categorii are fiecare event
+    mapping(uint256 => uint256) private categoryCount;
+
     uint256 private eventCount;
 
     //erori custom
@@ -48,19 +51,21 @@ contract EventManager is AccessControl, IEventManager{
     error EventNotFound(uint256 eventId);
     error NotEventOrganizer();
     error InvalidValidatorAddress();
+    error InvalidCapacity();
+    error EventNotScheduled();
+    error EventAlreadyStarted();
+    error CategoryNotFound(uint256 eventId, uint256 categoryId);
 
     event EventCreated(uint256 indexed eventId, address indexed organizer, uint256 startTime, uint256 endTime);
     event ValidatorUpdated(uint256 eventId,address validator,bool authorized);
+    event TicketCategoryAdded(uint256 indexed eventId, uint256 indexed categoryId, uint256 price, uint256 capacity );
 
     constructor() {
         _grantRole(DEFAULT_ADMIN_ROLE, msg.sender);
     }
 
     function createEvent(uint256 startTime, uint256 endTime, uint256 resaleMarkupBps, string calldata metadataURI)
-        external
-        onlyRole(ORGANIZER_ROLE)
-        returns (uint256 eventId)
-    {
+        external onlyRole(ORGANIZER_ROLE) returns (uint256 eventId) {
         if (startTime <= block.timestamp) revert InvalidStartTime();
         if (endTime <= startTime) revert InvalidEndTime();
 
@@ -72,8 +77,7 @@ contract EventManager is AccessControl, IEventManager{
             resaleMarkupBps: resaleMarkupBps,
             escrowBalance: 0,
             metadataURI: metadataURI,
-            status: EventStatus.Scheduled
-        });
+            status: EventStatus.Scheduled});
         emit EventCreated(eventId, msg.sender, startTime, endTime);
     }
 
@@ -122,4 +126,51 @@ contract EventManager is AccessControl, IEventManager{
         emit ValidatorUpdated(eventId, validator, authorized);
     }
 
+    function addTicketCategory(uint256 eventId,uint256 price,uint256 capacity) external onlyRole(ORGANIZER_ROLE) returns (uint256 categoryId) {
+    
+    //verif dc eventul exista
+    if (eventId==0 || eventId>eventCount) revert EventNotFound(eventId);
+
+    EventData storage eventData = events[eventId];
+
+    //verificam daca apelantul este organizatorul evenimentului
+    if (msg.sender != eventData.organizer) revert NotEventOrganizer();
+
+    //verificam daca evenimentul este programat
+    if (eventData.status != EventStatus.Scheduled) revert EventNotScheduled();
+
+    // verificam daca evenimentul nu a inceput
+    if (eventData.startTime <= block.timestamp) revert EventAlreadyStarted();
+
+    // verificam capacitatea
+    if (capacity == 0 ) revert InvalidCapacity();
+
+    // incrementam contorul categoriilor
+    categoryCount[eventId]+=1;
+    categoryId =  categoryCount[eventId];
+
+    // salvam categoria
+    categories[eventId][categoryId] = TicketCategory(price,capacity, 0);
+
+    // emitem notificarea
+    emit TicketCategoryAdded(eventId,  categoryId, price, capacity );
+    }
+
+    function getCategory(uint256 eventId, uint256 categoryId) external view returns (TicketCategory memory){
+        // verificam daca evenimentul exista
+        if (eventId == 0 || eventId > eventCount) revert EventNotFound(eventId);
+
+        // verificam daca categoria exista
+        if (categoryId == 0 || categoryId > categoryCount[eventId]) revert CategoryNotFound(eventId, categoryId);
+
+        return categories[eventId][categoryId];
+    }
+
+    function getCategoryCount(uint256 eventId) external view returns (uint256) {
+        // verificam daca evenimentul exista
+        if (eventId == 0 || eventId > eventCount) revert EventNotFound(eventId);
+
+        // returnam numarul de categorii
+        return categoryCount[eventId];
+    }
 }
