@@ -9,7 +9,12 @@ export async function getEventDetails(eventId: bigint): Promise<EventDetails> {
   return sampleEvents[eventId.toString()] ?? createUnknownEvent(eventId)
 }
 
-// This function already exists in IEventManager
+// The functions below already exist in IEventManager
+
 export async function isEventActive(eventId: bigint): Promise<boolean> {
   return getEventManager().isEventActive(eventId)
+}
+
+export async function isAuthorizedValidator(eventId: bigint, address: string): Promise<boolean> {
+  return getEventManager().isAuthorizedValidator(eventId, address)
 }

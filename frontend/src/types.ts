@@ -50,6 +50,30 @@ export interface Ticket {
   metadata?: TicketMetadata
 }
 
+// The message that the ticket owner signs, the same fields as in TicketNFT
+export interface CheckInRequest {
+  ticketId: bigint
+  eventId: bigint
+  nonce: bigint
+  // In seconds, like the time of a block
+  deadline: bigint
+  // The wallet of the staff member who scans the ticket
+  validator: string
+}
+
+// What the entry QR contains
+export interface EntryCode {
+  request: CheckInRequest
+  signature: string
+}
+
+export interface CheckIn {
+  id: string
+  ticketId: bigint
+  eventName: string
+  date: Date
+}
+
 export interface Wallet {
   address: string
   // In wei, missing when the network does not answer

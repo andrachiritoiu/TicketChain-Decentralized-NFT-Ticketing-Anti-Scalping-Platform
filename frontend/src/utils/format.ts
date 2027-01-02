@@ -66,3 +66,13 @@ export function formatBalance(wei: bigint | undefined): string {
 export function shortAddress(address: string): string {
   return `${address.slice(0, 6)}…${address.slice(-4)}`
 }
+
+// Example: 0.000079 ETH, a gas cost is very small so only its first two digits matter
+export function formatGasCost(wei: bigint): string {
+  return `${Number(formatEther(wei)).toLocaleString('en-US', { maximumSignificantDigits: 2 })} ETH`
+}
+
+// Example: 1:44
+export function formatCountdown(seconds: number): string {
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+}
