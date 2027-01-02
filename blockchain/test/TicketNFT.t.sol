@@ -668,4 +668,60 @@ contract TicketNFTTest is Test {
         vm.expectRevert(abi.encodeWithSelector(ITicketNFT.TicketAlreadyInvalidated.selector, ticketId));
         _sendRequest(request, signature);
     }
+
+    function testFuzz_OnlyOwnerKeyCanCheckIn(uint256 randomKey) public {
+        // Only the numbers from 1 to SECP256K1_ORDER - 1 are valid private keys
+        randomKey = bound(randomKey, 1, SECP256K1_ORDER - 1);
+        vm.assume(vm.addr(randomKey) != buyer);
+
+        uint256 ticketId = _mintToBuyer();
+        ITicketNFT.CheckInRequest memory request = _createRequest(ticketId);
+        bytes memory signature = _signRequest(request, randomKey);
+
+        vm.expectRevert(ITicketNFT.InvalidSignature.selector);
+        _sendRequest(request, signature);
+
+        assertFalse(ticketNFT.getTicket(ticketId).used);
+    }
+
+    function testFuzz_DeadlineCannotBeChangedAfterSigning(uint256 newDeadline) public {
+        uint256 ticketId = _mintToBuyer();
+        ITicketNFT.CheckInRequest memory request = _createRequest(ticketId);
+        bytes memory signature = _signRequest(request, buyerKey);
+
+        // The new deadline is not expired, so only the signature is wrong
+        newDeadline = bound(newDeadline, block.timestamp, type(uint256).max);
+        vm.assume(newDeadline != request.deadline);
+        request.deadline = newDeadline;
+
+        vm.expectRevert(ITicketNFT.InvalidSignature.selector);
+        _sendRequest(request, signature);
+
+        assertFalse(ticketNFT.getTicket(ticketId).used);
+    }
+
+    function testFuzz_OperatorCannotTransfer(address randomOperator) public {
+        vm.assume(randomOperator != address(0));
+        vm.assume(randomOperator != buyer);
+        vm.assume(randomOperator != address(marketplace));
+
+        // Resale is allowed in setUp, so only the caller is the problem
+        uint256 ticketId = _mintToBuyer();
+        vm.prank(buyer);
+        ticketNFT.setApprovalForAll(randomOperator, true);
+
+        vm.startPrank(randomOperator);
+
+        vm.expectRevert(ITicketNFT.TransferNotAllowed.selector);
+        ticketNFT.transferFrom(buyer, otherUser, ticketId);
+
+        vm.expectRevert(ITicketNFT.TransferNotAllowed.selector);
+        ticketNFT.safeTransferFrom(buyer, otherUser, ticketId);
+
+        vm.expectRevert(ITicketNFT.TransferNotAllowed.selector);
+        ticketNFT.safeTransferFrom(buyer, otherUser, ticketId, "");
+
+        vm.stopPrank();
+        assertEq(ticketNFT.ownerOf(ticketId), buyer);
+    }
 }
