@@ -9,7 +9,7 @@ function getLightColors(path: string): [string, string] {
   return ['bg-light-blue', 'bg-light-violet']
 }
 
-// photo = the event photo shown across the whole page, only on Ticket details
+// photo = the event photo shown across the whole page, on Ticket details and Entry QR
 export function AppBackground({ photo }: { photo?: string }) {
   const { pathname } = useLocation()
   const [firstColor, secondColor] = getLightColors(pathname)

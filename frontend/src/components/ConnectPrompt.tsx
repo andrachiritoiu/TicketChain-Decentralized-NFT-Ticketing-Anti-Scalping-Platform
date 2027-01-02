@@ -1,9 +1,9 @@
 import { useWalletStep } from '../wallet/useWalletStep'
 import { TornButton } from './TornButton'
 
-// Shown instead of the tickets until the wallet is ready
-export function ConnectPrompt() {
-  const step = useWalletStep()
+// Shown instead of the page until the wallet is ready
+export function ConnectPrompt({ goal }: { goal?: string }) {
+  const step = useWalletStep(goal)
   if (!step) return null
 
   return (
