@@ -1,4 +1,7 @@
-import { isError } from 'ethers'
+import { Interface, isError } from 'ethers'
+import { ticketNftAbi } from '../contracts/abis'
+
+const ticketNft = new Interface(ticketNftAbi)
 
 // An error with a message that we wrote for the user
 export class AppError extends Error {}
@@ -30,11 +33,19 @@ export function getErrorCode(error: unknown): unknown {
 
 // The name of the contract error, for example TicketDoesNotExist
 export function getErrorName(error: unknown): string | undefined {
-  return isError(error, 'CALL_EXCEPTION') ? error.revert?.name : undefined
+  if (!isError(error, 'CALL_EXCEPTION')) return undefined
+  if (error.revert) return error.revert.name
+  // For a transaction ethers gives only the raw data of the error
+  return error.data ? ticketNft.parseError(error.data)?.name : undefined
 }
 
 export function isRejectedByUser(error: unknown): boolean {
   return getErrorCode(error) === REJECTED_BY_USER || isError(error, 'ACTION_REJECTED')
+}
+
+// The staff sent another transaction in its place, or cancelled it
+export function isReplaced(error: unknown): boolean {
+  return isError(error, 'TRANSACTION_REPLACED')
 }
 
 export function getErrorMessage(error: unknown): string {

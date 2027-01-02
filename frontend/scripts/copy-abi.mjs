@@ -11,12 +11,13 @@ const TICKET_NFT_PARTS = [
   'tokenURI',
   'getTicket',
   'getNonce',
+  'validateTicket',
   'TicketMinted',
   'Transfer',
   'TicketValidated',
   'TicketInvalidated',
 ]
-const EVENT_MANAGER_PARTS = ['isEventActive']
+const EVENT_MANAGER_PARTS = ['isEventActive', 'isAuthorizedValidator']
 
 function readAbi(contractName, parts) {
   const file = new URL(`${contractName}.sol/${contractName}.json`, FOUNDRY_OUTPUT)

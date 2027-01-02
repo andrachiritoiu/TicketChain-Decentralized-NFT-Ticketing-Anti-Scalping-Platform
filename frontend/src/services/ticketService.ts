@@ -21,7 +21,7 @@ async function findTicketIds(owner: string): Promise<bigint[]> {
   return ticketIds.filter((_, index) => owners[index] === owner)
 }
 
-async function getEventDate(event: EventLog): Promise<Date> {
+export async function getEventDate(event: EventLog): Promise<Date> {
   const block = await event.getBlock()
   return new Date(block.timestamp * 1000)
 }

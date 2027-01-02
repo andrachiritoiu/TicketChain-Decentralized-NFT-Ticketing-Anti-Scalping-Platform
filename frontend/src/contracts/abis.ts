@@ -5,6 +5,7 @@ export const ticketNftAbi = [
   {"type":"function","name":"getTicket","inputs":[{"name":"ticketId","type":"uint256","internalType":"uint256"}],"outputs":[{"name":"","type":"tuple","internalType":"struct ITicketNFT.TicketData","components":[{"name":"eventId","type":"uint256","internalType":"uint256"},{"name":"categoryId","type":"uint256","internalType":"uint256"},{"name":"originalPrice","type":"uint256","internalType":"uint256"},{"name":"used","type":"bool","internalType":"bool"},{"name":"invalidated","type":"bool","internalType":"bool"}]}],"stateMutability":"view"},
   {"type":"function","name":"ownerOf","inputs":[{"name":"tokenId","type":"uint256","internalType":"uint256"}],"outputs":[{"name":"","type":"address","internalType":"address"}],"stateMutability":"view"},
   {"type":"function","name":"tokenURI","inputs":[{"name":"tokenId","type":"uint256","internalType":"uint256"}],"outputs":[{"name":"","type":"string","internalType":"string"}],"stateMutability":"view"},
+  {"type":"function","name":"validateTicket","inputs":[{"name":"request","type":"tuple","internalType":"struct ITicketNFT.CheckInRequest","components":[{"name":"ticketId","type":"uint256","internalType":"uint256"},{"name":"eventId","type":"uint256","internalType":"uint256"},{"name":"nonce","type":"uint256","internalType":"uint256"},{"name":"deadline","type":"uint256","internalType":"uint256"},{"name":"validator","type":"address","internalType":"address"}]},{"name":"signature","type":"bytes","internalType":"bytes"}],"outputs":[],"stateMutability":"nonpayable"},
   {"type":"event","name":"TicketInvalidated","inputs":[{"name":"ticketId","type":"uint256","indexed":true,"internalType":"uint256"}],"anonymous":false},
   {"type":"event","name":"TicketMinted","inputs":[{"name":"ticketId","type":"uint256","indexed":true,"internalType":"uint256"},{"name":"eventId","type":"uint256","indexed":true,"internalType":"uint256"},{"name":"owner","type":"address","indexed":true,"internalType":"address"}],"anonymous":false},
   {"type":"event","name":"TicketValidated","inputs":[{"name":"ticketId","type":"uint256","indexed":true,"internalType":"uint256"},{"name":"validator","type":"address","indexed":true,"internalType":"address"}],"anonymous":false},
@@ -43,5 +44,6 @@ export const ticketNftAbi = [
 ]
 
 export const eventManagerAbi = [
+  {"type":"function","name":"isAuthorizedValidator","inputs":[{"name":"eventId","type":"uint256","internalType":"uint256"},{"name":"validator","type":"address","internalType":"address"}],"outputs":[{"name":"","type":"bool","internalType":"bool"}],"stateMutability":"view"},
   {"type":"function","name":"isEventActive","inputs":[{"name":"eventId","type":"uint256","internalType":"uint256"}],"outputs":[{"name":"","type":"bool","internalType":"bool"}],"stateMutability":"view"},
 ]

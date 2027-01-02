@@ -1,4 +1,4 @@
-import { AbiCoder, Interface, toQuantity, ZeroAddress, zeroPadValue } from 'ethers'
+import { AbiCoder, Interface, toQuantity, ZeroAddress, zeroPadValue, type BaseWallet } from 'ethers'
 import { eventManagerAbi, ticketNftAbi } from '../src/contracts/abis'
 
 export const WALLET = '0x71C7656EC7ab88b098defB751B7401B5f6d8976F'
@@ -36,6 +36,11 @@ export class FakeMetaMask {
   isOffline = false
   isContractDeployed = true
   activeEventIds: bigint[] = []
+  isValidatorAuthorized = true
+  // The time of the first block, in seconds
+  startTime = Date.UTC(2026, 11, 1, 12) / 1000
+  // Signs the messages when the user approves them
+  signer?: BaseWallet
   latestBlock = 1
   searchedRanges: [number, number][] = []
 
@@ -90,6 +95,8 @@ export class FakeMetaMask {
         return this.accounts
       case 'eth_requestAccounts':
         return this.requestAccounts()
+      case 'eth_signTypedData_v4':
+        return this.sign(params[1] as string)
       case 'eth_chainId':
         return toQuantity(this.chainId)
       case 'wallet_switchEthereumChain':
@@ -109,9 +116,15 @@ export class FakeMetaMask {
       case 'eth_getLogs':
         return this.findLogs(params[0] as LogFilter)
       case 'eth_getBlockByNumber':
-        return this.createBlock(Number(params[0]))
+        return this.createBlock(params[0] === 'latest' ? this.latestBlock : Number(params[0]))
       case 'eth_getBlockByHash':
         return this.createBlock(Number(params[0]) - HASH_START)
+      case 'eth_estimateGas':
+        return toQuantity(80_000)
+      case 'eth_gasPrice':
+        return toQuantity(1_000_000_000)
+      case 'eth_maxPriorityFeePerGas':
+        return toQuantity(1)
       case 'eth_call':
         return this.call(params[0] as { to: string; data: string })
       default:
@@ -124,6 +137,14 @@ export class FakeMetaMask {
     if (this.answer === 'reject') throw { code: 4001, message: 'User rejected the request.' }
     this.accounts = this.accounts.length > 0 ? this.accounts : [WALLET.toLowerCase()]
     return this.accounts
+  }
+
+  private async sign(message: string): Promise<string> {
+    if (this.answer === 'reject') throw { code: 4001, message: 'User rejected the request.' }
+    const { domain, types, message: request } = JSON.parse(message)
+    // ethers adds the domain type by itself
+    delete types.EIP712Domain
+    return this.signer!.signTypedData(domain, types, request)
   }
 
   private addLog(eventName: string, values: unknown[]) {
@@ -155,7 +176,7 @@ export class FakeMetaMask {
       number: toQuantity(blockNumber),
       hash: createHash(blockNumber),
       parentHash: createHash(blockNumber - 1),
-      timestamp: toQuantity(Date.UTC(2026, 11, 1, 12) / 1000 + blockNumber),
+      timestamp: toQuantity(this.startTime + blockNumber),
       nonce: '0x0000000000000000',
       difficulty: '0x0',
       gasLimit: '0x0',
@@ -168,8 +189,9 @@ export class FakeMetaMask {
 
   private call({ to, data }: { to: string; data: string }): string {
     if (to.toLowerCase() !== TICKET_NFT) {
-      const [eventId] = eventManager.decodeFunctionData('isEventActive', data)
-      return AbiCoder.defaultAbiCoder().encode(['bool'], [this.activeEventIds.includes(eventId)])
+      const { name, args } = eventManager.parseTransaction({ data })!
+      const answer = name === 'isEventActive' ? this.activeEventIds.includes(args[0]) : this.isValidatorAuthorized
+      return AbiCoder.defaultAbiCoder().encode(['bool'], [answer])
     }
 
     const { name, args } = ticketNft.parseTransaction({ data })!

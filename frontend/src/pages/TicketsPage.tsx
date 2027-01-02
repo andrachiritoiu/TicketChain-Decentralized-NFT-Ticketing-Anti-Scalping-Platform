@@ -2,12 +2,12 @@ import { useCallback } from 'react'
 import { Link } from 'react-router'
 import { ConnectPrompt } from '../components/ConnectPrompt'
 import { EmptyTickets } from '../components/EmptyTickets'
-import { EntryQrButton } from '../components/EntryQrButton'
 import { ErrorPanel } from '../components/ErrorPanel'
 import { LargeTicket } from '../components/LargeTicket'
 import { LoadingPanel } from '../components/LoadingPanel'
 import { PageTitle } from '../components/PageTitle'
 import { TicketCard } from '../components/TicketCard'
+import { TornButton } from '../components/TornButton'
 import { useLoadedData } from '../hooks/useLoadedData'
 import { useNow } from '../hooks/useNow'
 import { getTickets } from '../services/ticketService'
@@ -64,7 +64,11 @@ function TicketList({ owner }: { owner: string }) {
           <h2 className="text-xl leading-[1.3]">Today</h2>
           {today.map((ticket) => (
             <LargeTicket key={ticket.id} ticket={ticket} now={now}>
-              {getTicketState(ticket, now) === 'live' && <EntryQrButton />}
+              {getTicketState(ticket, now) === 'live' && (
+                <div className="self-center">
+                  <TornButton to={`/tickets/${ticket.id}/entry`}>Show entry QR</TornButton>
+                </div>
+              )}
               <Link
                 to={`/tickets/${ticket.id}`}
                 className="flex min-h-11 items-center justify-center font-bold underline underline-offset-4"

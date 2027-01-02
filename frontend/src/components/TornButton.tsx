@@ -6,11 +6,10 @@ interface TornButtonProps {
   // With "to" it is a link, without it is a button
   to?: string
   onClick?: () => void
-  disabled?: boolean
 }
 
-export function TornButton({ children, to, onClick, disabled }: TornButtonProps) {
-  const className = 'lift inline-block rounded-xl disabled:cursor-not-allowed disabled:opacity-60'
+export function TornButton({ children, to, onClick }: TornButtonProps) {
+  const className = 'lift inline-block rounded-xl'
   const label = (
     <span className="torn-shape title-font block -rotate-2 bg-coral px-7 py-[15px] text-center text-[17px] leading-[1.2] text-night">
       {children}
@@ -26,7 +25,7 @@ export function TornButton({ children, to, onClick, disabled }: TornButtonProps)
   }
 
   return (
-    <button type="button" onClick={onClick} disabled={disabled} className={className}>
+    <button type="button" onClick={onClick} className={className}>
       {label}
     </button>
   )
